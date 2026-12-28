@@ -1,6 +1,5 @@
 package com.rbdip.bookstore.order;
 
-import com.rbdip.bookstore.product.Product;
 import java.util.List;
 import org.springframework.stereotype.Component;
 
@@ -9,18 +8,21 @@ public class OrderPersistence {
 
     private final OrderRepository orderRepository;
     private final OrderItemRepository orderItemRepository;
+    private final CustomerRepository customerRepository;
 
-    public OrderPersistence(OrderRepository orderRepository, OrderItemRepository orderItemRepository) {
+    public OrderPersistence(OrderRepository orderRepository, OrderItemRepository orderItemRepository,
+                            CustomerRepository customerRepository) {
         this.orderRepository = orderRepository;
         this.orderItemRepository = orderItemRepository;
+        this.customerRepository = customerRepository;
     }
 
     public Order save(CreateOrderRequest request, List<OrderValidator.ValidatedItem> items) {
-        Order order = orderRepository.save(new Order(
-                request.customerFullName(), request.customerAddress(), request.customerPhone(), "new"));
+        Customer customer = customerRepository.findOrCreate(
+                request.customerFullName(), request.customerAddress(), request.customerPhone());
+        Order order = orderRepository.save(new Order(customer, "new"));
         for (OrderValidator.ValidatedItem item : items) {
-            Product product = item.product();
-            orderItemRepository.save(new OrderItem(order.getId(), product.getName(), product.getPrice(), item.quantity()));
+            orderItemRepository.save(new OrderItem(order.getId(), item.product(), item.quantity()));
         }
         return order;
     }
