@@ -36,7 +36,12 @@ class PricingCalculatorTest {
         "1000.01, 1, regular, NULL, 980.01",
         "1100, 1, vip, NULL, 990.00",
         "1010, 1, regular, SAVE10, 1000.00",
+        "1250, 1, regular, SAVE20PERCENT, 1000.00",
+        "1250.01, 1, regular, SAVE20PERCENT, 980.01",
+        "1400, 1, wholesale, SAVE20PERCENT, 952.00",
+        "1500, 1, wholesale, SAVE20PERCENT, 999.60",
         "110, 11, vip, SAVE10, 1004.06",
+        "147.05, 11, wholesale, SAVE20PERCENT, 1024.04",
         "1.004, 1, regular, NULL, 1.00",
         "1.005, 1, regular, NULL, 1.01",
         "-5, 1, regular, NULL, 0.00",
@@ -60,6 +65,19 @@ class PricingCalculatorTest {
         List<PricingCalculator.LineItem> items = List.of(item("0.004", 1), item("0.004", 1));
         assertThat(calculator.calculateOrderTotal(items, "regular", null))
                 .isEqualTo(new BigDecimal("0.01"));
+    }
+
+    @Test
+    void roundsOnlyAfterApplyingCustomerDiscountAndCoupon() {
+        assertThat(calculator.calculateOrderTotal(List.of(item("1.005", 1)), "vip", "SAVE20PERCENT"))
+                .isEqualTo(new BigDecimal("0.72"));
+    }
+
+    @Test
+    void subtractsNegativeLinesBeforeApplyingOrderDiscounts() {
+        List<PricingCalculator.LineItem> items = List.of(item("100", 1), item("20", -1));
+        assertThat(calculator.calculateOrderTotal(items, "regular", "SAVE10"))
+                .isEqualTo(new BigDecimal("70.00"));
     }
 
     @Test

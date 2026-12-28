@@ -80,6 +80,47 @@ class OrderAndReviewIntegrationTest extends AbstractIntegrationTest {
         assertThat(response.getBody().findValuesAsText("comment")).containsExactlyInAnyOrder("Good", "", "");
     }
 
+    @Test
+    void rejectsInvalidOrdersWithoutCreatingCustomersOrdersOrItems() {
+        Long productId = createProduct("Test book");
+        var validItem = new CreateOrderRequest.Item(productId, 1);
+        List<CreateOrderRequest.Item> validItems = List.of(validItem);
+        assertRejected(new CreateOrderRequest(null, "Address", null, null, null, validItems),
+                "customerFullName is required");
+        assertRejected(new CreateOrderRequest("Customer", " ", null, null, null, validItems),
+                "customerAddress is required");
+        assertRejected(new CreateOrderRequest("Customer", "Address", null, null, null, null),
+                "order must contain at least one item");
+        assertRejected(new CreateOrderRequest("Customer", "Address", null, null, null,
+                List.of(validItem, new CreateOrderRequest.Item(productId, 0))), "quantity must be positive");
+        Long missingProductId = productId + 1;
+        assertRejected(new CreateOrderRequest("Customer", "Address", null, null, null,
+                List.of(validItem, new CreateOrderRequest.Item(missingProductId, 1))),
+                "product " + missingProductId + " not found");
+
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM customers", Integer.class)).isZero();
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM orders", Integer.class)).isZero();
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM order_items", Integer.class)).isZero();
+    }
+
+    @Test
+    void usesDefaultQuantityWhenOmitted() {
+        Long productId = createProduct("Default quantity book");
+        var request = new CreateOrderRequest("Customer", "Address", null, null, null,
+                List.of(new CreateOrderRequest.Item(productId, null)));
+        assertThat(restTemplate.postForEntity("/orders", request, JsonNode.class).getStatusCode())
+                .isEqualTo(HttpStatus.CREATED);
+        var response = restTemplate.getForEntity("/orders", JsonNode.class);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(itemsFor(response.getBody(), "Customer").get(0).get("quantity").asInt()).isEqualTo(1);
+    }
+
+    private void assertRejected(CreateOrderRequest request, String error) {
+        var response = restTemplate.postForEntity("/orders", request, JsonNode.class);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(response.getBody().get("error").asText()).isEqualTo(error);
+    }
+
     private Long createProduct(String name) {
         var response = restTemplate.postForEntity("/products", Map.of("name", name, "price", "10.00"), JsonNode.class);
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
