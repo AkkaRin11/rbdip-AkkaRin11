@@ -17,10 +17,12 @@ public class CustomerRepository {
 
     public Customer findOrCreate(String fullName, String address, String phone) {
         Long id = jdbcTemplate.queryForObject("""
-                INSERT INTO customers (full_name, address, phone)
-                VALUES (?, ?, ?)
-                ON CONFLICT (full_name, address, phone)
-                DO UPDATE SET full_name = EXCLUDED.full_name
+                WITH name_parts AS (SELECT split_customer_name(?) AS parts)
+                INSERT INTO customers (first_name, last_name, address, phone)
+                SELECT parts[1], parts[2], ?, ? FROM name_parts
+                ON CONFLICT (first_name, last_name, address, phone)
+                    WHERE first_name IS NOT NULL AND last_name IS NOT NULL
+                DO UPDATE SET first_name = EXCLUDED.first_name
                 RETURNING id
                 """, Long.class, fullName, address, phone);
         return entityManager.getReference(Customer.class, id);
